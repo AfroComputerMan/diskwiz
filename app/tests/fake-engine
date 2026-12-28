@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Prints what the engine would, from made-up data. DW_SCENE picks the state of the Mac; nothing is read or deleted."""
+import json, math, os, select, sys, time
+
+scene = os.environ.get("DW_SCENE", "memory")
+now = int(time.time())
+HOUR, DAY = 3600, 86400
+home = os.path.expanduser("~")
+
+
+def gb(n):
+    return math.ceil(n * (1 << 20))
+
+
+low = scene in ("memory", "cleaned")
+free = {"disk": 9.8, "critical": 4.9, "empty": 62.0, "cleaned": 23.6}.get(scene, 22.0)
+memory = {
+    "total_kb": gb(48), "pressure": "warn" if low else "normal", "free_pct": 5 if low else 40,
+    "compressed_kb": gb(9.5 if low else 4.8), "swap_used_kb": gb(13 if low else 0),
+}
+cpu = {"busy_pct": 33.4 if low else 16.7, "cores": 18}
+gpu = {"busy_pct": 21.0, "memory_kb": gb(1.4), "cores": 20}
+chrome = 10.1 if low else 6.2
+
+ask = {"kind": "ask", "label": "Ask T3"}
+clean = {"kind": "clean", "label": "Clean 1.8 GB", "ids": ["nvm-downloads", "brew", "omp-browser-caches"]}
+
+
+def alert(name, kind, severity, title, body, *actions):
+    return {"id": f"{name}-1f3a", "kind": kind, "severity": severity, "raised": now - 60, "title": title, "body": body, "actions": [*actions, ask]}
+
+
+details = lambda view: {"kind": "open", "label": "Show details", "view": view}
+quit_chrome = {"kind": "stop", "label": "Quit Google Chrome", "group": "app-google-chrome"}
+alerts = {
+    "disk": alert("disk-low", "disk", "warn", "Disk is nearly full", "9.8 GB free. 1.8 GB can be cleaned with nothing lost.", clean, details("clean")),
+    "critical": alert("disk-low", "disk", "critical", "Disk is almost out of space", "4.9 GB free. 1.8 GB can be cleaned with nothing lost.", clean, details("clean")),
+    "memory": alert("memory-low", "memory", "warn", "Memory is running out", "13 GB is swapped to disk. Google Chrome holds 10.1 GB.", quit_chrome, details("activity")),
+    "cpu": alert("cpu-high", "cpu", "warn", "next-server is running hot", "It has used 3 of 18 cores for 10 minutes.",
+                 {"kind": "stop", "label": "Stop next-server", "group": "server-812-9c1e"}, details("activity")),
+    "growth": alert("disk-growth", "growth", "warn", "One folder grew by 6.2 GB", "~/.cache/uv grew by 6.2 GB in 3 h.", details("explore")),
+}
+alerts["cleaned"] = alerts["memory"]
+raised = [alerts[scene]] if scene in alerts else []
+
+
+def entry(path, size, idle=None, held=None):
+    return {"path": path.replace("~", home), "label": path, "kb": gb(size), "size_kb": gb(size), "idle_days": idle, "held": held}
+
+
+def item(id, title, tier, cost, lost, back, entries):
+    can = sum(e["kb"] for e in entries if not e["held"])
+    return {
+        "id": id, "title": title, "tier": tier, "kb": can, "size_kb": sum(e["size_kb"] for e in entries), "action": "delete", "lost": lost,
+        "rebuilt_by": back, "cost": cost, "entries": entries, "held_kb": sum(e["kb"] for e in entries) - can, "actionable": can > 0,
+    }
+
+
+slack = item("slack-cache", "Slack cache", "safe", "automatic", "Copies of pictures and pages", "Slack, during its next start",
+             [entry("~/Library/Application Support/Slack/Cache", 1.1, 0, "in use by Slack")])
+items = [slack] if scene == "empty" else [
+    item("nvm-downloads", "nvm downloads", "safe", "none", "Node archives. Installed versions stay.", "not needed again", [entry("~/.nvm/.cache/bin", 0.4, 40)]),
+    item("brew", "Homebrew downloads", "safe", "none", "Installer downloads. Installed programs stay.", "not needed again", [entry("~/Library/Caches/Homebrew/downloads", 0.2, 12)]),
+    item("omp-browser-caches", "omp browser caches", "safe", "automatic", "Pages load slower once", "omp, while it browses",
+         [entry(f"~/.omp/browsers/{n}/Cache", 0.3, 5) for n in ("one", "two", "three", "four")]),
+    slack,
+    item("deps-idle", "node_modules", "review", "download", "Installed packages of idle projects", "pnpm install", [
+        entry("~/repos/web-app/node_modules", 1.9, 12), entry("~/repos/api/node_modules", 1.2, 19), entry("~/repos/diskwiz-site/node_modules", 0.6, 2, "used 2 days ago")]),
+    item("uv-cache", "uv cache", "review", "download", "Downloaded Python packages", "uv downloads packages again", [entry("~/.cache/uv", 2.9, 1)]),
+    item("omp-old-browsers", "Old omp Chrome builds", "review", "compile", "Replaced Chrome builds", "omp downloads a build when it needs one", [entry("~/.omp/browsers/old", 0.7, 30)]),
+    item("agent-scratch", "Agent scratch untouched for 3 days", "review", "lost", "Test runs and exports of finished tasks", "nothing", [entry("~/.cache/agent-scratch/old-run", 0.1, 9)]),
+    item("app-data", "Large app databases", "manual", "lost", "Your own data. Shrink it inside the app.", "nothing", [entry("~/Library/Application Support/Recorder", 2.4, 90)]),
+]
+if scene == "cleaned":
+    items = [slack, *(i for i in items if i["tier"] != "safe")]
+reclaim = {f"{t}_kb": sum(i["kb"] for i in items if i["tier"] == t) for t in ("safe", "review", "manual")}
+
+
+def group(id, name, kind, footprint, resident, pct, procs, stop, advice=None, parts=(), drawn=0.0):
+    parts = [{"name": n, "footprint_kb": gb(f), "resident_kb": gb(f * 0.6), "cpu_pct": c, "gpu_pct": drawn if "GPU" in n or "Window" in n else 0.0, "procs": p} for n, f, p, c in parts]
+    return {"id": id, "name": name, "kind": kind, "footprint_kb": gb(footprint), "resident_kb": gb(resident), "cpu_pct": pct, "gpu_pct": drawn, "procs": procs,
+            "pids": [], "since": now - 9 * HOUR, "advice": advice, "stop": stop, "parts": parts}
+
+
+sessions = [("error-sweep", 0.3, 0.0), ("docs-readability", 0.4, 0.0), ("diskwiz", 0.8, 48.0), ("tickets", 0.6, 12.0), ("release-notes", 0.5, 4.0), ("photos", 0.5, 0.0)]
+groups = [
+    group("app-google-chrome", "Google Chrome", "app", chrome, 6.2, 22.0, 41, "quit", "41 processes. The biggest tab holds 1.3 GB.",
+          [("Google Chrome Helper (Renderer)", 8.1, 33, 14.0), ("Google Chrome", 1.2, 1, 5.0), ("Google Chrome Helper (GPU)", 0.8, 1, 3.0)], 12.0),
+    *(group(f"claude-code-{n}", f"Claude Code: {name}", "agent", 0.9, ram, pct, 9, "terminate") for n, (name, ram, pct) in enumerate(sessions)),
+    group("app-orbstack", "OrbStack", "app", 3.5, 2.9, 4.0, 3, "quit", "Quitting it stops 2 containers."),
+    group("app-t3-code", "T3 Code", "app", 2.1, 1.5, 6.0, 9, "none", "It hosts your agent sessions, so diskwiz will not stop it."),
+    group("server-812-9c1e", "next-server", "server", 1.6, 1.4, 304.0 if scene == "cpu" else 3.0, 2, "terminate", "Dev server of web-app, started 2 days ago."),
+    group("app-slack", "Slack", "app", 1.2, 0.7, 2.0, 7, "quit", "Quitting also lets diskwiz clean its 1.1 GB cache."),
+    group("system", "macOS and security software", "system", 1.1, 3.1, 96.0, 306, "none", "They belong to the Mac, so diskwiz does not stop them.",
+          [("Spotlight, which indexes files", 0.6, 9, 71.0), ("WindowServer, which draws the screen", 0.4, 1, 14.0), ("fileproviderd", 0.1, 1, 6.0)], 9.0),
+]
+
+folders = {
+    "/": [("Users", 125.0), ("Applications", 28.0), ("System", 12.0), ("private", 6.0), ("Library", 5.5)],
+    os.path.dirname(home): [(os.path.basename(home), 125.0)],
+    home: [("Library", 53.2), ("repos", 49.1), ("Downloads", 6.2), (".cache", 5.1), (".omp", 3.4), (".local", 2.2), (".nvm", 1.9), ("Movies", 1.6),
+           ("Documents", 1.2), (".cargo", 1.1), ("Pictures", 0), (".Trash", 0)],
+    f"{home}/.cache": [("uv", 2.9), ("huggingface", 1.8), ("agent-scratch", 0.4)],
+}
+
+
+def where(path):
+    rows = [{"name": n, "path": os.path.join(path, n), "kb": gb(s), "frees_kb": gb(s), "dir": True, "hidden": s == 0, "locked": s == 0} for n, s in folders.get(path, [])]
+    return {"path": path, "kb": sum(r["kb"] for r in rows), "frees_kb": sum(r["kb"] for r in rows), "children": rows}
+
+
+def explain(path):
+    if path.startswith(f"{home}/.cache"):
+        partly = path == f"{home}/.cache"
+        return {"path": path, "kb": gb(5.1 if partly else 2.9), "frees_kb": gb(2.9), "can_delete": "partly" if partly else "yes",
+                "why": "2.9 GB inside can go, the rest was used today" if partly else "after you agree", "item": "uv-cache", "tier": "review",
+                "lost": "Downloaded Python packages", "rebuilt_by": "uv downloads them again when a project needs them", "cost": "download", "in_use_by": []}
+    return {"path": path, "kb": gb(1), "frees_kb": gb(1), "can_delete": "no", "why": "no rule knows it, so it may be the only copy. Ask the user.",
+            "item": None, "tier": None, "lost": None, "rebuilt_by": None, "cost": None, "in_use_by": ["Finder"]}
+
+
+status = {
+    "disk": {"total_kb": gb(228.3), "free_kb": gb(free), "used_kb": gb(228.3 - free), "indexed_kb": gb(204.3 - free), "hidden_kb": gb(24)},
+    "memory": memory, "cpu": cpu, "reclaim": reclaim,
+    "grew": [{"path": p.replace("~", home), "kb": gb(s), "since": now - DAY} for p, s in (
+        ("~/.cache/uv", 2.3), ("~/repos/web-app/node_modules", 1.4), ("~/.omp/browsers", 0.7), ("~/Library/Caches/Slack", 0.3), ("~/Downloads", 0.2), ("~/.claude/projects", 0.1))],
+    "alerts": raised, "shut": [f"{home}/{p}" for p in ("Desktop", "Documents", "Downloads", "Library/Containers", "Library/Group Containers") if scene == "closed"], "index": {"dirs": 412000, "age_s": 120},
+}
+history = [{"ts": now - ago, "id": id, "title": title, "kb": gb(size), "rebuilt_by": "", "cost": "automatic", "came_back_kb": gb(back)} for ago, id, title, size, back in (
+    (60, "omp-browser-caches", "omp browser caches", 1.0, 0), (61, "nvm-downloads", "nvm downloads", 0.4, 0), (62, "brew", "Homebrew downloads", 0.2, 0),
+    (3 * DAY, "uv-cache", "uv cache", 3.4, 2.9), (3 * DAY + 9, "deps-idle", "node_modules", 2.2, 0.3), (7 * DAY, "docker-build-cache", "Docker build cache", 4.1, 0.6),
+    (7 * DAY + 9, "omp-browser-caches", "omp browser caches", 1.1, 1.0), (12 * DAY, "playwright", "Playwright browsers", 1.6, 0))]
+
+
+def do_clean(args):
+    named = args[args.index("--only") + 1].split(",") if "--only" in args else [i["id"] for i in items if i["tier"] == "safe"]
+    paths = [args[n + 1] for n, a in enumerate(args) if a == "--path"]
+    apply, results = "--apply" in args, []
+    for i in items:
+        if i["id"] not in named or not i["kb"]:
+            continue
+        kb = sum(e["kb"] for e in i["entries"] if not e["held"] and (not paths or e["path"] in paths))
+        error = None
+        kept = [f"{home}/Library/Caches/Homebrew/downloads/{n}: got files recently" for n in ("ffmpeg", "node", "sqlite")] if i["id"] == "brew" else []
+        if apply:
+            if i["id"] == "omp-browser-caches":
+                kb, error = gb(1.0), "one of 4 folders is kept, omp opened it a minute ago"
+            print(json.dumps({"id": i["id"], "kb": kb, "kept": kept, "error": error}), file=sys.stderr, flush=True)
+        results.append({"id": i["id"], "kb": kb, "kept": kept, "secs": 0.1, "error": error})
+    won = sum(r["kb"] for r in results)
+    return {"dry": not apply, "estimate_kb": sum(i["kb"] for i in items if i["id"] in named), "freed_kb": won if apply else 0,
+            "df_delta_kb": won if apply else 0, "free_kb": gb(free) + (won if apply else 0), "results": results}
+
+
+def watch(interval):
+    out = lambda o: print(json.dumps(o), flush=True)
+    out({"type": "something-new", "x": 1})
+    for a in raised:
+        out({"type": "alert", "alert": a})
+    while True:
+        out({"type": "sample", "ts": int(time.time()), "free_kb": gb(free), "mem_pct": 100 - memory["free_pct"], "pressure": memory["pressure"],
+             "swap_used_kb": memory["swap_used_kb"], "cpu_pct": cpu["busy_pct"], "gpu_pct": gpu["busy_pct"]})
+        if select.select([sys.stdin], [], [], interval)[0] and not sys.stdin.buffer.read1(512):
+            return
+
+
+def look(ago=0):
+    wave = lambda t, long: 1 + 0.5 * math.sin(t / long) + 0.25 * math.sin(t / long * 3.7)
+    changed = [{**g, "cpu_pct": g["cpu_pct"] * wave(ago + 40 * n, 23), "gpu_pct": g["gpu_pct"] * wave(ago + 40 * n, 13)} for n, g in enumerate(groups)] if ago else groups
+    busy = sum(g["cpu_pct"] for g in changed) / cpu["cores"]
+    held = {**memory, "free_pct": memory["free_pct"] + (ago / 12 if low else 0)}
+    return {"at": time.time() - ago, "memory": held, "cpu": {**cpu, "busy_pct": busy},
+            "gpu": {**gpu, "busy_pct": sum(g["gpu_pct"] for g in changed)}, "groups": changed}
+
+
+def live():
+    for ago in range(296, -1, -4):
+        print(json.dumps(look(ago)), flush=True)
+    sys.stdin.buffer.read()
+
+
+def startup(args):
+    row = lambda id, name, when, program, login=True, on=True, mb=0, switch="free": {
+        "id": id, "name": name, "kind": id.split(":")[0], "when": when, "at_login": login, "program": program, "on": on, "switch": switch, "running": mb > 0, "memory_kb": mb << 10}
+    stays = "At login, and again if it stops"
+    rows = [
+        row("agent:com.logi.options", "Logi Options", stays, "/Library/Logi/Options.app/x", mb=120),
+        row("daemon:com.logi.updater", "Logi updater", stays, "/Library/Logi/Updater.app/x", mb=8, switch="admin"),
+        row("agent:com.mosyle.agent", "Mosyle", stays, "/Library/Mosyle.app/x", mb=18, switch="never"),
+        row("agent:com.ollama", "Ollama", "At login", "/Library/x", mb=310),
+        row("agent:com.spotify", "Spotify", "At login", "/Library/x", on=False),
+        row("agent:org.updater", "Browser updater", "Every hour", "/Library/x", login=False),
+        row("agent:my.backup", "backup", "Every day at 03:00", "/Library/x", login=False)]
+    if "--apps" in args:
+        rows.insert(0, row("app:/System/Applications/Notes.app", "Notes", "At login", "/System/Applications/Notes.app", mb=90))
+    for r in rows:
+        r["on"] = args[0] == "on" if r["id"] in args else r["on"]
+    return rows
+
+
+def timeline(args):
+    hours = int(args[args.index("--hours") + 1])
+    end = int(args[args.index("--until") + 1]) if "--until" in args else now
+    step = max(60, -(-hours * 3600 // 480 // 60) * 60)
+    n = hours * 3600 // step
+    asleep = range(n // 3, n // 3 + n // 12)
+    line = lambda mid, swing, long: [None if i in asleep else round(mid + swing * math.sin(i / long) + swing * 0.5 * math.sin(i / long * 5.3), 1) for i in range(n)]
+    apps = [{"name": name, "cpu": line(cpu, cpu * 0.6, 30 + 9 * k), "gpu": line(1, 1, 30), "mb": [None if i < born * n else 900 for i in range(n)]}
+            for k, (name, cpu, born) in enumerate((("Claude Code", 22, 0), ("macOS and security software", 16, 0), ("Google Chrome", 7, 0.1), ("next-server", 5, 0.55), ("T3 Code", 3, 0), ("Slack", 1, 0.2)))]
+    if scene == "first-day":
+        return {"from": end - n * step, "step": step, **{k: [None] * n for k in ("cpu", "gpu", "mem", "chip", "ssd", "battery")}, "apps": [], "events": [], "permissions": False, "first": None}
+    at = lambda part: end - (1 - part) * n * step
+    events = [(0.97, "microphone", "Wispr Flow", "for 25 seconds"), (0.9, "permission", "Slack", "allowed: screen recording"), (0.8, "alert", "Memory is running low", "13 GB is swapped to disk."),
+              (0.55, "start", "next-server", None), (0.5, "clean", "Homebrew downloads", "0.4 GB freed"), (0.42, "boot", "The Mac started", None), (0.3, "end", "Preview", None), (0.2, "start", "Slack", None), (0.1, "start", "Google Chrome", None)]
+    return {"from": end - n * step, "step": step, "cpu": line(48, 22, 25), "gpu": line(12, 8, 11), "mem": line(70, 9, 60), "chip": line(66, 14, 27), "ssd": line(48, 5, 50), "battery": line(34, 2, 90),
+            "apps": apps, "events": [{"t": at(p), "kind": k, "name": name, **({"detail": d} if d else {})} for p, k, name, d in events], "permissions": scene != "closed", "first": now - 9 * DAY}
+
+
+def main():
+    command, args = sys.argv[1], sys.argv[2:]
+    word = next((a for a in args if not a.startswith("-")), None)
+    if command == "watch":
+        return watch(5)
+    if "--live" in args:
+        return live()
+    if scene == "first" and command in ("scan", "status"):
+        while os.getppid() != 1:
+            time.sleep(1)
+    if scene == "error" and command == "scan":
+        sys.exit("diskwiz: reading ~/Library took too long, so the list could be wrong")
+    if command == "ask":
+        return
+    if command == "stop":
+        g = next((g for g in groups if g["id"] == word), None)
+        if not g:
+            sys.exit("diskwiz: no such group is running")
+        answer = {"id": g["id"], "name": g["name"], "stop": g["stop"], "applied": "--apply" in args, "pids": [], "footprint_kb": g["footprint_kb"]}
+    elif command == "clean":
+        answer = do_clean(args)
+    elif command == "scan":
+        answer = {"free_kb": gb(free), "items": [i for i in items if word in (None, i["id"])]}
+    else:
+        answer = {"status": lambda: status, "hogs": look, "startup": lambda: startup(args), "timeline": lambda: timeline(args), "history": lambda: history,
+                  "where": lambda: where(word or "/"), "explain": lambda: explain(word)}[command]()
+    print(json.dumps(answer))
+
+
+main()

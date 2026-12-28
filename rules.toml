@@ -1,0 +1,892 @@
+[[rule]]
+id = "npm-cache"
+title = "npm download cache"
+tier = "safe"
+paths = ["~/.npm/_cacache"]
+procs = ["npm install", "npm ci", "npm i"]
+checkouts = true
+lost = "Downloaded package archives. Installed projects keep working."
+rebuilt = "npm downloads a package again the next time it installs it"
+cost = "download"
+
+[[rule]]
+id = "npx-cache"
+title = "npx tool installs"
+tier = "safe"
+kind = "npx"
+paths = ["~/.npm/_npx/*"]
+idle = 1
+lost = "Tools npx installed for one run. Running ones, such as MCP servers, are kept."
+rebuilt = "the next npx run of that tool"
+cost = "download"
+
+[[rule]]
+id = "uv-tools"
+title = "uv tool environments"
+tier = "safe"
+kind = "uv"
+paths = ["~/.cache/uv/archive-v0/*", "~/.cache/uv/environments-v2/*"]
+idle = 1
+lost = "Unpacked wheels and uvx environments. Running ones, such as MCP servers, are kept."
+rebuilt = "the next uv or uvx run"
+cost = "download"
+
+[[rule]]
+id = "pnpm-store"
+title = "pnpm package store"
+tier = "safe"
+paths = ["~/Library/pnpm/store"]
+procs = ["pnpm"]
+run = ["pnpm", "store", "prune"]
+lost = "Packages no project links to"
+rebuilt = "pnpm install"
+cost = "download"
+
+[[rule]]
+id = "js-caches"
+title = "Yarn, Bun, Deno and Corepack caches"
+tier = "safe"
+paths = ["~/Library/Caches/Yarn", "~/.bun/install/cache", "~/Library/Caches/bun", "~/Library/Caches/deno/{npm,remote,deps,gen,dl,registries}", "~/.cache/node/corepack", "~/Library/Caches/aube"]
+procs = ["yarn", "bun install", "bun add", "deno"]
+lost = "Downloaded packages. Installed projects keep working."
+rebuilt = "the next install"
+cost = "download"
+
+[[rule]]
+id = "yarn-berry-cache"
+title = "Yarn Berry global cache"
+tier = "review"
+paths = ["~/.yarn/berry/cache"]
+lost = "Packages that Yarn PnP projects read straight from here"
+rebuilt = "yarn install in each of those projects"
+cost = "download"
+
+[[rule]]
+id = "python-caches"
+title = "pip, Poetry and pyenv downloads"
+tier = "safe"
+paths = ["~/Library/Caches/pip", "~/.cache/pip", "~/Library/Caches/pypoetry/{artifacts,cache}", "~/.pyenv/cache"]
+procs = ["pip", "pip3", "poetry", "pyenv"]
+idle = 1
+lost = "Downloaded wheels and source archives"
+rebuilt = "the next install"
+cost = "download"
+
+[[rule]]
+id = "cargo-cache"
+title = "Cargo downloads"
+tier = "safe"
+paths = ["~/.cargo/registry/cache", "~/.cargo/git/checkouts", "~/.cargo/git/db"]
+procs = ["cargo", "rustc", "rust-analyzer"]
+idle = 7
+checkouts = true
+lost = "Downloaded Rust packages"
+rebuilt = "the next cargo build, which needs a network"
+cost = "download"
+
+[[rule]]
+id = "cargo-sources"
+title = "Unpacked Cargo sources"
+tier = "review"
+paths = ["~/.cargo/registry/src"]
+procs = ["cargo", "rustc", "rust-analyzer"]
+idle = 7
+lost = "Sources of Rust packages, with any edits you made in them"
+rebuilt = "the next cargo build, without your edits"
+cost = "download"
+
+[[rule]]
+id = "go-modcache"
+title = "Go modules"
+tier = "safe"
+paths = ["~/go/pkg/mod"]
+procs = ["go", "gopls"]
+checkouts = true
+run = ["go", "clean", "-modcache"]
+lost = "Downloaded modules"
+rebuilt = "the next go build"
+cost = "download"
+
+[[rule]]
+id = "go-build-cache"
+title = "Go build cache"
+tier = "safe"
+paths = ["~/Library/Caches/go-build"]
+procs = ["go", "gopls"]
+run = ["go", "clean", "-cache"]
+lost = "Compiled packages"
+rebuilt = "the next go build"
+cost = "compile"
+
+[[rule]]
+id = "jvm-caches"
+title = "Gradle build cache and daemon logs"
+tier = "safe"
+paths = ["~/.gradle/caches/build-cache-*", "~/.gradle/daemon/*"]
+procs = ["java"]
+idle = 7
+lost = "Build outputs and daemon logs"
+rebuilt = "the next Gradle build"
+cost = "compile"
+
+[[rule]]
+id = "jvm-packages"
+title = "Gradle distributions and modules"
+tier = "review"
+paths = ["~/.gradle/caches/modules-*", "~/.gradle/wrapper/dists/*"]
+procs = ["java"]
+idle = 30
+lost = "Downloaded Java and Android dependencies"
+rebuilt = "the next Gradle build"
+cost = "download"
+
+[[rule]]
+id = "compiler-caches"
+title = "ccache and sccache"
+tier = "safe"
+paths = ["~/Library/Caches/Mozilla.sccache", "~/Library/Caches/ccache"]
+procs = ["sccache", "ccache", "cargo", "clang"]
+idle = 7
+lost = "Compiled objects. The next build is a full one."
+rebuilt = "the next build"
+cost = "compile"
+
+[[rule]]
+id = "apple-packages"
+title = "CocoaPods and Swift package downloads"
+tier = "review"
+paths = ["~/Library/Caches/CocoaPods", "~/Library/Caches/org.swift.swiftpm", "~/Library/Caches/org.carthage.CarthageKit"]
+procs = ["Xcode", "xcodebuild", "pod", "swift-build"]
+idle = 14
+checkouts = true
+lost = "Downloaded pods and package clones"
+rebuilt = "pod install or swift package resolve"
+cost = "download"
+
+[[rule]]
+id = "brew"
+title = "Homebrew downloads"
+tier = "safe"
+paths = ["~/Library/Caches/Homebrew"]
+procs = ["brew", "brew.rb"]
+idle = 1
+checkouts = true
+lost = "Installer downloads. Installed programs stay."
+rebuilt = "brew downloads again when it installs"
+cost = "download"
+
+[[rule]]
+id = "brew-old-versions"
+title = "Old Homebrew versions"
+tier = "safe"
+paths = ["/opt/homebrew/Cellar/*/*"]
+linked = ["/opt/homebrew/opt/*"]
+newest = true
+idle = 1
+lost = "Versions replaced by an upgrade"
+rebuilt = "not needed again"
+cost = "none"
+
+[[rule]]
+id = "pub-cache"
+title = "Dart and Flutter packages"
+tier = "review"
+paths = ["~/.pub-cache/{hosted,hosted-hashes,git}"]
+procs = ["dart", "flutter"]
+checkouts = true
+lost = "Packages that Dart projects read straight from here"
+rebuilt = "flutter pub get in each project"
+cost = "download"
+
+[[rule]]
+id = "flutter-cache"
+title = "Flutter engine downloads"
+tier = "review"
+paths = ["~/flutter/bin/cache", "~/development/flutter/bin/cache", "/opt/homebrew/share/flutter/bin/cache"]
+procs = ["dart", "flutter"]
+lost = "The Dart SDK and engine files"
+rebuilt = "the next flutter command"
+cost = "download"
+
+[[rule]]
+id = "node-headers"
+title = "Node headers and Electron downloads"
+tier = "safe"
+paths = ["~/Library/Caches/node-gyp/*", "~/.cache/node-gyp/*", "~/Library/Caches/electron/*", "~/.cache/electron/*", "~/Library/Caches/electron-builder/*"]
+idle = 7
+lost = "Header archives and Electron zips"
+rebuilt = "the next native addon or Electron build"
+cost = "download"
+
+[[rule]]
+id = "nvm-downloads"
+title = "nvm downloads"
+tier = "safe"
+paths = ["~/.nvm/.cache/bin", "~/.nvm/.cache/src"]
+idle = 1
+lost = "Node archives. Installed versions stay."
+rebuilt = "nvm install"
+cost = "download"
+
+[[rule]]
+id = "nvm-node-versions"
+title = "Node versions nothing uses"
+kind = "nvm"
+tier = "review"
+paths = ["~/.nvm/versions/node/*"]
+lost = "That Node version and the global npm packages installed in it"
+rebuilt = "nvm install <version>"
+cost = "download"
+
+[[rule]]
+id = "tool-versions-old"
+title = "Tool versions no config asks for"
+kind = "mise"
+tier = "safe"
+paths = ["~/.local/share/mise/installs/*/*"]
+run = ["mise", "uninstall", "{tool}"]
+checkouts = true
+lost = "Versions that no mise config uses any more"
+rebuilt = "mise install"
+cost = "download"
+
+[[rule]]
+id = "claude-old-versions"
+title = "Old Claude Code versions"
+tier = "safe"
+paths = ["~/.local/share/claude/versions/[0-9]*"]
+files = true
+linked = ["~/.local/bin/claude"]
+lost = "Replaced versions of the CLI"
+rebuilt = "not needed again"
+cost = "none"
+
+[[rule]]
+id = "self-update-backups"
+title = "Backups left by self-updating tools"
+tier = "safe"
+paths = ["~/.local/share/mise/installs/npm-oh-my-pi-pi-coding-agent/*/node_modules/.bin/omp.[0-9]*.bak", "~/.bun/bin/omp.[0-9]*.bak", "~/.local/bin/agy.[0-9]*.old"]
+files = true
+idle = 1
+lost = "The previous version, kept only to undo an update"
+rebuilt = "not needed again"
+cost = "none"
+
+[[rule]]
+id = "omp-old-browsers"
+title = "Old browsers of omp"
+tier = "safe"
+paths = ["~/.omp/puppeteer/chrome/mac_arm-*[0-9]", "~/.omp/profiles/*/puppeteer/chrome/mac_arm-*[0-9]"]
+newest = true
+pinned = ["~/.omp/puppeteer/chrome-stable.json", "~/.omp/profiles/*/puppeteer/chrome-stable.json"]
+idle = 7
+lost = "Chrome builds omp has replaced"
+rebuilt = "omp downloads the build it needs"
+cost = "download"
+
+[[rule]]
+id = "omp-old-agy"
+title = "Old Antigravity CLI builds of omp"
+tier = "safe"
+paths = ["~/.omp/antigravity-cli/bin/[0-9]*"]
+newest = true
+pinned = ["~/.omp/antigravity-cli/bin/install.json"]
+idle = 7
+lost = "Replaced versions"
+rebuilt = "omp installs the current one itself"
+cost = "download"
+
+[[rule]]
+id = "t3-old-browsers"
+title = "Old headless browsers of T3 Code"
+tier = "safe"
+paths = ["~/.t3/tools/chrome-headless-shell/*/[0-9]*"]
+newest = true
+idle = 7
+lost = "Replaced browser builds"
+rebuilt = "T3 Code downloads the build it needs"
+cost = "download"
+
+[[rule]]
+id = "t3-old-runtime"
+title = "Old T3 Code runtimes"
+tier = "safe"
+paths = ["~/.t3/runtime/versions/[0-9]*"]
+newest = true
+idle = 14
+lost = "Older T3 server builds"
+rebuilt = "T3 Code downloads a missing version"
+cost = "download"
+
+[[rule]]
+id = "rustup-toolchains"
+title = "Rust toolchains that are not the default"
+tier = "review"
+paths = ["~/.rustup/toolchains/*"]
+pinned = ["~/.rustup/settings.toml"]
+run = ["rustup", "toolchain", "uninstall", "{name}"]
+lost = "Compilers a project may pin in rust-toolchain.toml"
+rebuilt = "rustup toolchain install <name>"
+cost = "download"
+
+[[rule]]
+id = "rust-docs"
+title = "Offline Rust documentation"
+tier = "review"
+paths = ["~/.rustup/toolchains/*/share/doc"]
+run = ["rustup", "component", "remove", "--toolchain", "{toolchain}", "rust-docs"]
+lost = "rustup doc without a network. Building is not affected."
+rebuilt = "rustup component add rust-docs"
+cost = "download"
+
+[[rule]]
+id = "app-web-caches"
+title = "Web caches of closed apps"
+tier = "safe"
+paths = [
+  "~/Library/Application Support/*//{Cache,Cache.noindex,Code Cache,GPUCache,DawnCache,DawnGraphiteCache,DawnWebGPUCache,GrShaderCache,GraphiteDawnCache,ShaderCache,GPUPersistentCache,CachedData}",
+  "~/Library/Application Support/*//Partitions/*/{Cache,Cache.noindex,Code Cache,GPUCache,DawnGraphiteCache,DawnWebGPUCache}",
+  "~/Library/Application Support/*//namespaces/*/user-data/session/{Cache,Code Cache,GPUCache,DawnGraphiteCache,DawnWebGPUCache}",
+]
+beside = ["Preferences", "Local Storage", "Network Persistent State", "Local State"]
+lost = "Copies of web pages, scripts and shaders. Logins, settings and drafts are kept."
+rebuilt = "the app, during its next start"
+cost = "automatic"
+
+[[rule]]
+id = "browser-caches"
+title = "Caches of closed browsers"
+tier = "safe"
+paths = [
+  "~/Library/Caches/{Google/Chrome,Google/Chrome for Testing,Codex,Chromium,Microsoft Edge,Vivaldi,BraveSoftware/Brave-Browser}//*/{Cache,Code Cache}",
+  "~/Library/Caches/Firefox//Profiles/*/cache2",
+]
+lost = "Copies of web pages. Logins, history and extensions are kept."
+rebuilt = "browsing"
+cost = "automatic"
+
+[[rule]]
+id = "agent-browser-caches"
+title = "Browser caches of coding agents"
+tier = "safe"
+paths = [
+  "~/{.omp/browser-profiles/*,.omp/profiles/*/browser-profiles/*,.cache/chrome-devtools-mcp/chrome-profile,.gemini/antigravity-browser-profile,.t3/userdata/server-browser/profiles/*}//Default/{Cache,Code Cache,GPUCache,DawnGraphiteCache,DawnWebGPUCache}",
+  "~/{.omp/browser-profiles/*,.omp/profiles/*/browser-profiles/*,.cache/chrome-devtools-mcp/chrome-profile,.gemini/antigravity-browser-profile,.t3/userdata/server-browser/profiles/*}//{GraphiteDawnCache,ShaderCache,GrShaderCache,component_crx_cache,extensions_crx_cache,optimization_guide_model_store,WasmTtsEngine,OnDeviceHeadSuggestModel}",
+  "~/{.omp/browser-profiles/*,.omp/profiles/*/browser-profiles/*,.cache/chrome-devtools-mcp/chrome-profile}//GPUPersistentCache",
+]
+idle = 1
+lost = "Web caches and browser add-on downloads. Logins and site data are kept."
+rebuilt = "the browser, during its next start"
+cost = "automatic"
+
+[[rule]]
+id = "app-offline-storage"
+title = "Offline copies of web apps"
+tier = "review"
+paths = ["~/Library/Application Support/*//Service Worker/CacheStorage", "~/Library/Application Support/*//Partitions/*/Service Worker/CacheStorage"]
+lost = "Files a web app stored for offline use, also what it kept nowhere else"
+rebuilt = "opening the app online, for what its server has"
+cost = "lost"
+
+[[rule]]
+id = "headless-chrome"
+title = "Leftover headless Chrome profiles"
+tier = "safe"
+paths = ["~/Library/Application Support/Google/Chrome-headless/scoped_dir*", "~/Library/Caches/Google/Chrome-headless/scoped_dir*"]
+idle = 3
+profiles = true
+lost = "Throwaway profiles of finished automation runs"
+rebuilt = "not needed again"
+cost = "none"
+
+[[rule]]
+id = "crash-dumps"
+title = "Crash dumps of apps"
+tier = "review"
+paths = ["~/Library/Application Support/*/Crashpad/{completed,pending}", "~/Library/Application Support/Google/*/Crashpad/{completed,pending}"]
+idle = 7
+lost = "Crash reports, including ones not sent yet"
+rebuilt = "nothing"
+cost = "lost"
+
+[[rule]]
+id = "chrome-update-package"
+title = "Copy of the last Chrome update"
+tier = "safe"
+paths = ["~/Library/Application Support/Google/GoogleUpdater/crx_cache"]
+procs = ["GoogleUpdater"]
+idle = 2
+lost = "The base for small updates. The next Chrome update is a full download."
+rebuilt = "the next Chrome update, so the space fills again"
+cost = "download"
+
+[[rule]]
+id = "app-updates"
+title = "App updates that were never installed"
+tier = "safe"
+paths = ["~/Library/Caches/ollama/updates", "~/Library/Caches/*/org.sparkle-project.Sparkle/PersistentDownloads", "~/Library/Caches/*.ShipIt", "~/Library/Caches/*-updater/pending"]
+idle = 14
+lost = "A downloaded update"
+rebuilt = "the app's next update check"
+cost = "download"
+
+[[rule]]
+id = "omp-dead-daemons"
+title = "Folders of finished omp daemons"
+tier = "safe"
+kind = "daemons"
+paths = ["~/.omp/run/daemons/[0-9a-f][0-9a-f][0-9a-f][0-9a-f]*[0-9a-f]", "~/.omp/profiles/*/run/daemons/[0-9a-f][0-9a-f][0-9a-f][0-9a-f]*[0-9a-f]"]
+pids = ["broker.pid"]
+idle = 1
+profiles = true
+lost = "Logs and hidden browser profiles of finished agent runs. A site such a browser was signed in to asks again."
+rebuilt = "omp, the next time it runs in that project"
+cost = "automatic"
+
+[[rule]]
+id = "omp-request-dumps"
+title = "Failed request dumps of omp"
+tier = "safe"
+paths = ["~/.omp/logs/http-400-requests"]
+idle = 7
+lost = "Debug copies of rejected requests"
+rebuilt = "not needed again"
+cost = "none"
+
+[[rule]]
+id = "t3-logs"
+title = "Rotated T3 Code logs"
+tier = "safe"
+paths = ["~/.t3/userdata/logs/*.ndjson.[0-9]*", "~/.t3/userdata/logs/provider/events.*.log", "~/.t3/userdata/logs/provider/events.*.log.[0-9]*"]
+files = true
+idle = 3
+lost = "Debug traces. Threads and messages are stored elsewhere and kept."
+rebuilt = "not needed again"
+cost = "none"
+
+[[rule]]
+id = "t3-checkout-cache"
+title = "Checkouts T3 Code prepared in advance"
+tier = "safe"
+paths = ["~/.t3/caches/worktree-checkouts/*"]
+idle = 7
+lost = "Spare checkouts that make new worktrees faster"
+rebuilt = "T3 Code"
+cost = "automatic"
+
+[[rule]]
+id = "claude-scratch"
+title = "Scratch folders of Claude sessions"
+kind = "claude-scratch"
+tier = "review"
+paths = ["/private/tmp/claude-[0-9]*/-*/????????-????-????-????-????????????"]
+idle = 1
+checkouts = true
+profiles = true
+lost = "Files a session wrote on the side. The conversation itself is kept."
+rebuilt = "nothing, though macOS deletes them itself after about 3 days"
+cost = "lost"
+
+[[rule]]
+id = "agent-scratch"
+title = "Agent scratch untouched for 3 days"
+tier = "review"
+paths = ["~/.cache/agent-scratch/*"]
+files = true
+idle = 3
+profiles = true
+lost = "Test runs and exports of finished tasks. A folder with a git checkout in it is kept."
+rebuilt = "nothing, look at the list first"
+cost = "lost"
+
+[[rule]]
+id = "transcripts"
+title = "Old agent transcripts, compressed in place"
+kind = "transcripts"
+tier = "safe"
+action = "compress"
+paths = ["~/.omp/agent/sessions", "~/.omp/profiles/*/agent/sessions", "~/.claude/projects", "~/.codex/sessions", "~/.codex/archived_sessions"]
+idle = 7
+lost = "Nothing. Same files, same content, stored smaller by macOS."
+rebuilt = "not needed"
+cost = "none"
+
+[[rule]]
+id = "omp-small-models"
+title = "Small title models of omp"
+tier = "review"
+paths = ["~/.omp/agent/cache/tiny-models", "~/.omp/agent/cache/tiny-title-runtime"]
+procs = ["omp"]
+lost = "Models used to name sessions"
+rebuilt = "omp, on next use"
+cost = "download"
+
+[[rule]]
+id = "agent-browser"
+title = "Browser of agent-browser"
+tier = "review"
+paths = ["~/.agent-browser/browsers/chrome-*"]
+idle = 30
+lost = "The browser that agent-browser drives"
+rebuilt = "agent-browser install"
+cost = "download"
+
+[[rule]]
+id = "openbot-runtimes"
+title = "Tools OpenBot downloaded"
+tier = "review"
+paths = ["~/Library/Application Support/OpenBot//provider-runtimes/{claude,codex,bun}"]
+idle = 14
+lost = "OpenBot's own copies of Claude, Codex and Bun"
+rebuilt = "OpenBot, during its next start"
+cost = "download"
+
+[[rule]]
+id = "claude-desktop-vm"
+title = "Virtual machine of Claude Desktop"
+tier = "review"
+paths = ["~/Library/Application Support/Claude/{vm_bundles,claude-code-vm}"]
+idle = 7
+lost = "The machine for local agent runs, and every file those runs kept only inside it"
+rebuilt = "Claude Desktop downloads an empty machine; the files are gone"
+cost = "lost"
+
+[[rule]]
+id = "codex-runtimes"
+title = "Codex runtimes"
+tier = "review"
+paths = ["~/.cache/codex-runtimes"]
+idle = 7
+lost = "Runtime downloads"
+rebuilt = "the next codex run"
+cost = "download"
+
+[[rule]]
+id = "agent-history"
+title = "Agent history and memory"
+tier = "manual"
+paths = ["~/.omp/agent", "~/.omp/profiles/*/agent", "~/.claude/projects", "~/.codex/sessions", "~/.t3/userdata", "~/.hermes"]
+lost = "Conversations, memories and settings"
+rebuilt = "nothing"
+cost = "lost"
+
+[[rule]]
+id = "zed-downloads"
+title = "Zed language servers and Node"
+tier = "review"
+paths = ["~/Library/Application Support/Zed//{node,languages}"]
+lost = "Language servers and Zed's own Node"
+rebuilt = "Zed, during its next start"
+cost = "download"
+
+[[rule]]
+id = "zed-traces"
+title = "Zed hang traces"
+tier = "safe"
+paths = ["~/Library/Application Support/Zed/hang_traces"]
+lost = "Diagnostics"
+rebuilt = "not needed again"
+cost = "none"
+
+[[rule]]
+id = "xcode-builds"
+title = "Xcode builds and simulator caches"
+tier = "safe"
+paths = ["~/Library/Developer/Xcode/DerivedData/*", "~/Library/Developer/CoreSimulator/Caches"]
+procs = ["Xcode", "xcodebuild", "Simulator"]
+idle = 7
+lost = "Build output and indexes"
+rebuilt = "the next Xcode build"
+cost = "compile"
+
+[[rule]]
+id = "xcode-devices"
+title = "Xcode device symbols"
+tier = "review"
+paths = ["~/Library/Developer/Xcode/* DeviceSupport/*"]
+procs = ["Xcode", "xcodebuild"]
+idle = 30
+lost = "Debug symbols"
+rebuilt = "connecting the device"
+cost = "download"
+
+[[rule]]
+id = "xcode-simulators"
+title = "Simulators"
+tier = "review"
+paths = ["~/Library/Developer/CoreSimulator/Devices/*"]
+procs = ["Xcode", "xcodebuild", "Simulator"]
+idle = 30
+profiles = true
+lost = "The simulator, with the apps and data inside"
+rebuilt = "Xcode makes an empty simulator; the data is gone"
+cost = "lost"
+
+[[rule]]
+id = "clang-modules"
+title = "Swift and C module caches"
+tier = "safe"
+paths = ["/private/var/folders/*/*/C/clang/ModuleCache/*"]
+procs = ["clang", "clangd", "swiftc", "swift-frontend", "swift-build", "xcodebuild", "sourcekit-lsp"]
+idle = 7
+lost = "Precompiled system headers"
+rebuilt = "the next Swift or C build"
+cost = "compile"
+
+[[rule]]
+id = "deps-idle"
+title = "Installed packages of idle projects"
+kind = "deps"
+tier = "safe"
+idle = 7
+lost = "node_modules and .venv folders, with edits you made to packages in them"
+rebuilt = "one install command per project, listed with each entry"
+cost = "download"
+
+[[rule]]
+id = "build-artifacts"
+title = "Build caches of idle projects"
+kind = "builds"
+tier = "safe"
+idle = 3
+lost = "What compilers, bundlers and linters cache in a project, such as target, .next, .turbo and .pytest_cache"
+rebuilt = "the next build"
+cost = "compile"
+
+[[rule]]
+id = "build-folders"
+title = "Build folders of idle projects"
+kind = "outputs"
+tier = "review"
+idle = 3
+lost = "Everything in dist, build, coverage and Maven's target. Look for files of your own first, such as signing keys or finished builds."
+rebuilt = "the next build, but not what you put there yourself"
+cost = "lost"
+
+[[rule]]
+id = "pycache"
+title = "Python bytecode of idle projects"
+kind = "pycache"
+tier = "safe"
+idle = 7
+lost = "Compiled copies of Python files"
+rebuilt = "the next Python run"
+cost = "automatic"
+
+[[rule]]
+id = "docker-images"
+title = "Untagged Docker images"
+kind = "docker-dangling"
+tier = "safe"
+idle = 7
+lost = "Earlier versions of images you built. No tag and no container uses them any more."
+rebuilt = "docker build, from the files as they were then"
+cost = "compile"
+
+[[rule]]
+id = "docker-buildcache"
+title = "Docker build cache"
+kind = "docker-build-cache"
+tier = "safe"
+idle = 1
+lost = "Build steps no build used for a day"
+rebuilt = "the next docker build, which is slower once"
+cost = "compile"
+
+[[rule]]
+id = "docker-images-unused"
+title = "Pulled Docker images no container uses"
+kind = "docker-images"
+tier = "safe"
+idle = 7
+lost = "Images. Containers and volumes stay."
+rebuilt = "docker pull"
+cost = "download"
+
+[[rule]]
+id = "docker-dep-volumes"
+title = "Docker package volumes no container uses"
+kind = "docker-volumes"
+tier = "review"
+lost = "Volumes with a name that ends in node-modules, venv, npm-cache and the like. DiskWiz goes by the name and cannot look inside."
+rebuilt = "the next start of that stack"
+cost = "download"
+
+[[rule]]
+id = "docker-data-volumes"
+title = "Docker volumes that may hold data"
+kind = "docker-data"
+tier = "manual"
+lost = "Whatever is stored in them, such as local databases"
+rebuilt = "nothing"
+cost = "lost"
+
+[[rule]]
+id = "test-browsers"
+title = "Browsers for end-to-end tests"
+tier = "review"
+paths = ["~/Library/Caches/ms-playwright/*", "~/.cache/puppeteer/*/*", "~/Library/Caches/Cypress/*", "~/Library/Caches/camoufox", "~/.cache/selenium"]
+idle = 14
+lost = "Test browsers. Tests fail until they are installed again."
+rebuilt = "npx playwright install, npx cypress install, or the project's install step"
+cost = "download"
+
+[[rule]]
+id = "ml-models"
+title = "Models that libraries downloaded"
+tier = "review"
+paths = ["~/.cache/huggingface/{hub,xet}", "~/.cache/torch/hub/checkpoints", "~/.paddlex/official_models", "~/.codegraph/models", "~/.cache/whisper", "~/Library/Caches/llama.cpp"]
+idle = 30
+lost = "Model weights. Look for models you trained yourself before you agree."
+rebuilt = "the next run of the program that uses them"
+cost = "download"
+
+[[rule]]
+id = "speech-models"
+title = "Speech models of dictation apps"
+tier = "review"
+paths = ["~/Library/Application Support/FluidAudio/Models/*"]
+procs = ["TypeWhisper"]
+idle = 30
+lost = "Offline speech recognition until the model is back"
+rebuilt = "the app that uses it"
+cost = "download"
+
+[[rule]]
+id = "local-llms"
+title = "Local language models"
+tier = "manual"
+paths = ["~/.ollama/models", "~/.lmstudio/models/*/*"]
+lost = "Models. Remove them with ollama rm or inside LM Studio."
+rebuilt = "ollama pull, or a download in LM Studio"
+cost = "download"
+
+[[rule]]
+id = "wallpapers"
+title = "Moving wallpapers"
+tier = "manual"
+paths = ["~/Library/Application Support/com.apple.wallpaper/aerials/videos/*.mov"]
+files = true
+lost = "The downloaded video"
+rebuilt = "choosing it again in System Settings"
+cost = "download"
+
+[[rule]]
+id = "temp-user"
+title = "Temporary files untouched for 3 days"
+kind = "temp"
+tier = "safe"
+paths = ["/private/tmp/*", "/private/var/folders/*/*/T/*"]
+files = true
+idle = 3
+lost = "Forgotten temporary files"
+rebuilt = "not needed again"
+cost = "none"
+
+[[rule]]
+id = "logs"
+title = "Old logs"
+tier = "review"
+paths = ["~/Library/Logs/*"]
+files = true
+idle = 7
+lost = "What apps wrote to ~/Library/Logs"
+rebuilt = "nothing"
+cost = "lost"
+
+[[rule]]
+id = "installers"
+title = "Installers of apps you already have"
+kind = "installers"
+tier = "review"
+paths = ["~/Downloads/*.{dmg,pkg}", "~/Desktop/*.{dmg,pkg}"]
+files = true
+lost = "The installer file. The app stays."
+rebuilt = "downloading it again"
+cost = "download"
+
+[[rule]]
+id = "downloads-partial"
+title = "Downloads that never finished"
+tier = "review"
+paths = ["~/Downloads/*.{crdownload,part,download}"]
+files = true
+idle = 7
+lost = "The chance to resume that download"
+rebuilt = "downloading it again"
+cost = "download"
+
+[[rule]]
+id = "trash"
+title = "Trash"
+tier = "review"
+paths = ["~/.Trash/*"]
+files = true
+checkouts = true
+profiles = true
+lost = "Everything in the Trash"
+rebuilt = "nothing"
+cost = "lost"
+
+[[rule]]
+id = "downloads-old"
+title = "Downloads older than 60 days"
+tier = "manual"
+paths = ["~/Downloads/*"]
+files = true
+idle = 60
+floor_mb = 20
+lost = "Your files"
+rebuilt = "nothing"
+cost = "lost"
+
+[[rule]]
+id = "library-caches"
+title = "Caches of other apps"
+tier = "review"
+paths = ["~/Library/Caches/[!.]*"]
+except = ["JetBrains", "BraveSoftware", "Chromium", "Codex", "Cypress", "Firefox", "Google", "Microsoft Edge", "Vivaldi", "deno", "electron", "electron-builder", "ms-playwright", "node-gyp", "ollama", "pypoetry", "com.apple.*", "CloudKit", "GeoServices", "PassKit", "FamilyCircle", "GameKit"]
+idle = 7
+floor_mb = 10
+lost = "What each app chose to keep in its cache folder"
+rebuilt = "the app, though it may download again"
+cost = "download"
+
+[[rule]]
+id = "vm-disks"
+title = "Disks of virtual machines"
+tier = "manual"
+paths = ["~/Library/Group Containers/HUAQ24HBR6.dev.orbstack/data/data.img.raw", "~/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw", "~/.colima", "~/.lima", "~/Library/Containers/com.utmapp.UTM"]
+files = true
+lost = "Everything inside. It shrinks by itself when you clean Docker."
+rebuilt = "nothing"
+cost = "lost"
+
+[[rule]]
+id = "claude-desktop-sessions"
+title = "Local agent sessions of Claude Desktop"
+tier = "manual"
+paths = ["~/Library/Application Support/Claude/local-agent-mode-sessions"]
+lost = "Past sessions"
+rebuilt = "nothing"
+cost = "lost"
+
+[[rule]]
+id = "app-data"
+title = "Large app databases and recordings"
+tier = "manual"
+paths = ["~/Library/Application Support/Wispr Flow", "~/Library/WebKit/net.dannote.open-pencil", "~/Library/Application Support/openscreen/recordings", "~/Library/Application Support/Code/User", "~/Library/Developer/Xcode/Archives", "~/Library/Android/sdk"]
+floor_mb = 50
+lost = "Your own data. Shrink it inside the app."
+rebuilt = "nothing"
+cost = "lost"
+
+[[rule]]
+id = "apps"
+title = "Apps over 400 MB"
+tier = "manual"
+paths = ["/Applications/*.app", "~/Applications/*.app"]
+floor_mb = 400
+lost = "The app. Move it to the Trash in Finder, or use its own uninstaller."
+rebuilt = "installing it again"
+cost = "download"

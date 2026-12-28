@@ -1,0 +1,79 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    outputs:
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: app/tests/run.sh
+      - run: app/build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine
+          path: target/release/diskwiz
+          retention-days: 1
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+          printf '%s' "$tag" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "version must be three numbers, like 1.2.3"; exit 1; }
+          known=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName')
+          printf '%s\n' "$known" | grep -qxF "$tag" || echo "release=$tag" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: test
+    if: github.event_name == 'push' && needs.test.outputs.release != ''
+    runs-on: macos-26
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.test.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: engine
+          path: target/release
+      - name: Build and sign
+        env:
+          DISKWIZ_BUILT: 1
+          DISKWIZ_KEYS: ${{ runner.temp }}/keys
+          DISKWIZ_RELEASES: ${{ github.repository }}
+          SIGN_P12: ${{ secrets.SIGN_P12 }}
+          SIGN_PASS: ${{ secrets.SIGN_PASS }}
+        run: |
+          chmod +x target/release/diskwiz
+          mkdir -m 700 "$DISKWIZ_KEYS"
+          printf %s "${SIGN_P12:?}" | base64 -D > "$DISKWIZ_KEYS/sign.p12"
+          printf %s "${SIGN_PASS:?}" > "$DISKWIZ_KEYS/sign.pass"
+          unset SIGN_P12 SIGN_PASS
+          app/build.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then gh release delete "$TAG" --yes; fi
+          gh release create "$TAG" app/build/DiskWiz.dmg app/build/DiskWiz.zip --target "$GITHUB_SHA" --title "DiskWiz ${TAG#v}" --generate-notes
