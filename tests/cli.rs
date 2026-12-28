@@ -662,7 +662,7 @@ fn what_you_put_or_changed_in_a_folder_a_tool_made_stays() {
     }
     let node = || h.entry("deps-idle", "work/web/node_modules").unwrap()["held"].clone();
     assert_eq!(node(), Value::Null);
-    for (f, top) in [("notes/research.md", "notes"), (".env", ".env"), (".backup/notes.md", ".backup"), ("@me/notes.md", "@me")] {
+    for (f, top) in [("notes/research.md", "notes"), (".env", ".env"), (".bin-backup/notes.md", ".bin-backup"), ("@me/notes.md", "@me")] {
         let f = h.put(&format!("work/web/node_modules/{f}"));
         assert_eq!(node(), format!("holds {top}, which no installer puts there"));
         fs::remove_file(&f).unwrap();

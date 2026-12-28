@@ -24,6 +24,7 @@ sign() { codesign --force --options runtime --keychain "$chain" --sign "$who" "$
 if ! sign "$@" 2>/dev/null; then
     listed=$(security list-keychains -d user)
     trap 'printf %s "$listed" | xargs security list-keychains -d user -s' EXIT
-    printf %s "$listed" | xargs security list-keychains -d user -s "$chain"
+    trap 'exit 130' INT TERM HUP
+    printf '%s "%s"' "$listed" "$chain" | xargs security list-keychains -d user -s
     sign "$@"
 fi

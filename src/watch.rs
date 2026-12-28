@@ -202,7 +202,7 @@ impl Rules {
     }
 
     fn growth(&mut self, now: u64, r: &Reclaim, events: &mut Vec<Event>) {
-        let big = |g: &&Grew| g.kb >= 5 * GB && now.saturating_sub(g.since) <= 24 * 3600;
+        let big = |g: &&Grew| g.kb >= 5 * GB && now.saturating_sub(g.since) < 48 * 3600;
         let keys: Vec<(String, &Grew)> = r.grew.iter().filter(big).map(|g| (format!("growth:{}", g.path), g)).collect();
         let over = |r: &&Record| r.key.starts_with("growth:") && !keys.iter().any(|(k, _)| *k == r.key);
         for key in self.records.iter().filter(over).map(|r| r.key.clone()).collect::<Vec<_>>() {
@@ -210,11 +210,10 @@ impl Rules {
         }
         for (key, g) in keys {
             if self.is_news(&key, Severity::Warn) {
-                let hours = (now.saturating_sub(g.since) / 3600).max(1);
                 let text = Text {
                     name: "disk-growth",
                     title: format!("One folder grew by {}", hogs::size(g.kb)),
-                    body: format!("{} grew by {} in {hours} h.", clean(&g.path), hogs::size(g.kb)),
+                    body: format!("{} grew by {} since yesterday.", clean(&g.path), hogs::size(g.kb)),
                     actions: vec![Action::Open { label: "Show details".into(), view: "explore".into() }],
                 };
                 events.push(self.raise(now, &key, Severity::Warn, text));
@@ -571,7 +570,12 @@ mod tests {
         assert_eq!(grew(&mut r, T0 + 5, 5), [Some(Severity::Warn)]);
         assert!(grew(&mut r, T0 + 10, 6).is_empty());
         assert_eq!(grew(&mut r, T0 + 15, 1), [None]);
-        assert!(grew(&mut Rules::default(), T0 + 24 * 3600, 9).is_empty(), "more than a day ago");
+        assert_eq!(
+            grew(&mut Rules::default(), T0 + 46 * 3600, 9),
+            [Some(Severity::Warn)],
+            "late in the day, against yesterday's first look"
+        );
+        assert!(grew(&mut Rules::default(), T0 + 48 * 3600, 9).is_empty(), "nobody looked yesterday");
     }
 
     #[test]

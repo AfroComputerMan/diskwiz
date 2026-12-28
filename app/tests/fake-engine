@@ -38,7 +38,7 @@ alerts = {
     "memory": alert("memory-low", "memory", "warn", "Memory is running out", "13 GB is swapped to disk. Google Chrome holds 10.1 GB.", quit_chrome, details("activity")),
     "cpu": alert("cpu-high", "cpu", "warn", "next-server is running hot", "It has used 3 of 18 cores for 10 minutes.",
                  {"kind": "stop", "label": "Stop next-server", "group": "server-812-9c1e"}, details("activity")),
-    "growth": alert("disk-growth", "growth", "warn", "One folder grew by 6.2 GB", "~/.cache/uv grew by 6.2 GB in 3 h.", details("explore")),
+    "growth": alert("disk-growth", "growth", "warn", "One folder grew by 6.2 GB", "~/.cache/uv grew by 6.2 GB since yesterday.", details("explore")),
 }
 alerts["cleaned"] = alerts["memory"]
 raised = [alerts[scene]] if scene in alerts else []
