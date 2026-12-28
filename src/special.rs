@@ -220,15 +220,32 @@ fn deps(disk: &Disk, rule: &Rule) -> Vec<Entry> {
 fn own_file(dir: &Path) -> Option<String> {
     const PYTHON: [&str; 12] =
         ["bin", "include", "lib", "lib64", "share", "etc", "man", "pyvenv.cfg", ".gitignore", ".lock", ".DS_Store", "CACHEDIR.TAG"];
-    const NODE: [&str; 12] =
-        [".package-lock", ".yarn", ".modules.yaml", ".pnpm", ".DS_Store", ".bin", ".cache", ".vite", ".mf", ".prisma", ".store", ".bun"];
+    const NODE: [&str; 17] = [
+        ".package-lock.json",
+        ".yarn-integrity",
+        ".yarn-state.yml",
+        ".modules.yaml",
+        ".pnpm",
+        ".pnpm-workspace-state.json",
+        ".pnpm-workspace-state-v1.json",
+        ".DS_Store",
+        ".bin",
+        ".cache",
+        ".vite",
+        ".vite-temp",
+        ".mf",
+        ".prisma",
+        ".store",
+        ".bun",
+        ".deno",
+    ];
     let stranger = |dir: &Path, known: &dyn Fn(&str, &fs::Metadata) -> bool| {
         let entries = fs::read_dir(dir).ok()?.flatten().map(|e| (e.file_name().to_string_lossy().into_owned(), e.metadata()));
         entries.filter(|(name, meta)| !meta.as_ref().is_ok_and(|m| known(name, m))).map(|(name, _)| name).next()
     };
     if dir.file_name() == Some(OsStr::new("node_modules")) {
         return stranger(dir, &|name, meta| match name.chars().next() {
-            Some('.') => NODE.iter().any(|n| name.starts_with(n)),
+            Some('.') => NODE.contains(&name),
             Some('@') if meta.is_dir() => stranger(&dir.join(name), &|n, m| {
                 m.is_symlink() || dir.join(name).join(n).join("package.json").is_file() || n == ".DS_Store"
             })

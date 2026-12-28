@@ -267,21 +267,32 @@ enum Glyph {
     static func image(warning: Bool) -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
             let p = NSBezierPath()
-            let c = NSPoint(x: 9, y: 9)
-            func ring(_ outer: CGFloat, _ inner: CGFloat, _ from: CGFloat, _ to: CGFloat) {
-                p.appendArc(withCenter: c, radius: outer, startAngle: from, endAngle: to)
-                p.appendArc(withCenter: c, radius: inner, startAngle: to, endAngle: from, clockwise: true)
-                p.close()
-            }
+            p.windingRule = .evenOdd
+            func at(_ x: CGFloat, _ y: CGFloat) -> NSPoint { NSPoint(x: x, y: y) }
+            func dot(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) { p.appendOval(in: NSRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)) }
+
+            p.move(to: at(1, 7.3))
+            for (end, a, b) in [
+                (at(4.6, 6.8), at(2.2, 6.6), at(3.4, 6.6)), (at(7.8, 1.2), at(5.2, 4.6), at(6.3, 2.4)), (at(12.4, 1.1), at(9, 0.3), at(11, 0.3)),
+                (at(12.1, 1.9), at(12.8, 1.4), at(12.6, 1.9)), (at(10.9, 3.5), at(11, 1.9), at(10.7, 2.5)), (at(12.6, 6.5), at(11.2, 4.8), at(11.8, 5.8)),
+                (at(17, 6.8), at(14, 6.2), at(15.8, 6.2)), (at(9, 9), at(16, 8.4), at(12.8, 9)), (at(1, 7.3), at(5.2, 9), at(2.2, 8.7)),
+            ] { p.curve(to: end, controlPoint1: a, controlPoint2: b) }
+            p.close()
+
+            p.appendArc(withCenter: at(9, 10.4), radius: 6.6, startAngle: 188, endAngle: 350, clockwise: true)
+            p.curve(to: at(9, 10), controlPoint1: at(13.2, 9.8), controlPoint2: at(11, 10))
+            p.curve(to: at(2.46, 9.5), controlPoint1: at(7, 10), controlPoint2: at(4.8, 10))
+            p.close()
+
             if warning {
-                p.windingRule = .evenOdd
-                p.appendOval(in: NSRect(x: 1.5, y: 1.5, width: 15, height: 15))
-                p.appendRoundedRect(NSRect(x: 8.1, y: 4.6, width: 1.8, height: 5.4), xRadius: 0.9, yRadius: 0.9)
-                p.appendOval(in: NSRect(x: 7.9, y: 11.3, width: 2.2, height: 2.2))
+                p.appendRoundedRect(NSRect(x: 8.1, y: 11, width: 1.8, height: 2.8), xRadius: 0.5, yRadius: 0.5)
+                dot(9, 15, 0.95)
             } else {
-                ring(7.5, 2.25, 0, 270)
-                p.move(to: NSPoint(x: 9 + 7.5 * cos(283 * .pi / 180), y: 9 + 7.5 * sin(283 * .pi / 180)))
-                ring(7.5, 6.25, 283, 347)
+                dot(6.6, 11.6, 0.75)
+                dot(11.4, 11.5, 0.75)
+                p.move(to: at(9, 12))
+                p.appendArc(withCenter: at(9, 12), radius: 3.9, startAngle: 45, endAngle: 135)
+                p.close()
             }
             p.fill()
             return true

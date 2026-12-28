@@ -151,3 +151,7 @@ Changes come in through pull requests, and `main` only takes them when the tests
 builds, signs and publishes that version, and every installed copy picks it up.
 
 Linux and Windows are planned. For now DiskWiz runs on Macs only.
+
+## Licence
+
+[MIT](LICENSE)
