@@ -20,4 +20,10 @@ if [ ! -f "$chain" ]; then
 fi
 security unlock-keychain -p "$(cat "$keys/sign.pass")" "$chain"
 who=$(security find-identity -p codesigning "$chain" | awk '$1 == "1)" { print $2; exit }')
-exec codesign --force --options runtime --keychain "$chain" --sign "$who" "$@"
+sign() { codesign --force --options runtime --keychain "$chain" --sign "$who" "$@"; }
+if ! sign "$@" 2>/dev/null; then
+    listed=$(security list-keychains -d user)
+    trap 'printf %s "$listed" | xargs security list-keychains -d user -s' EXIT
+    printf %s "$listed" | xargs security list-keychains -d user -s "$chain"
+    sign "$@"
+fi
