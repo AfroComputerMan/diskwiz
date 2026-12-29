@@ -95,10 +95,8 @@ import SwiftUI
     @objc private func togglePopover() {
         if let popover { return popover.close() }
         guard let button = item?.button else { return }
-        let p = NSPopover()
-        p.behavior = .transient
+        let p = Self.makePopover(store)
         p.delegate = self
-        p.contentViewController = NSHostingController(rootView: PopoverView().environment(store))
         p.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         NSApp.activate()
         p.contentViewController?.view.window?.makeKey()
@@ -128,6 +126,15 @@ import SwiftUI
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    static func makePopover(_ store: Store) -> NSPopover {
+        let content = NSHostingController(rootView: PopoverView().environment(store))
+        content.sizingOptions = .preferredContentSize
+        let p = NSPopover()
+        p.behavior = .transient
+        p.contentViewController = content
+        return p
     }
 
     static func makeWindow(_ view: some View) -> NSWindow {

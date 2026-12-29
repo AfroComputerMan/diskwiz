@@ -9,6 +9,7 @@ import SwiftUI
         let awake = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "drawing")
         defer { ProcessInfo.processInfo.endActivity(awake) }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        await popoverStaysUnderTheMenuBar()
         for (name, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             NSApp.appearance = NSAppearance(named: look)
             await popovers(name)
@@ -42,6 +43,36 @@ import SwiftUI
         let s = await store("fine")
         half(s)
         await shoot(PopoverView(), s, "popover-cleaning-\(look)")
+    }
+
+    private static func popoverStaysUnderTheMenuBar() async {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        defer { NSStatusBar.system.removeStatusItem(item) }
+        item.button?.image = Glyph.image(warning: false)
+        try? await Task.sleep(for: .seconds(1))
+        guard let button = item.button, let bar = button.window else { return }
+        for scene in ["first", "fine", "critical"] {
+            setenv("DW_SCENE", scene, 1)
+            let s = Store()
+            if scene != "first" { await s.loadStatus() }
+            let p = Delegate.makePopover(s)
+            p.behavior = .applicationDefined
+            p.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            for step in ["opened", "filled"] {
+                if step == "filled" {
+                    setenv("DW_SCENE", "critical", 1)
+                    await s.loadStatus()
+                    await s.loadHogs()
+                }
+                try? await Task.sleep(for: .seconds(0.6))
+                guard let w = p.contentViewController?.view.window, abs(w.frame.maxY - bar.frame.minY) < 12 else {
+                    print("the popover (\(scene), \(step)) is not right under the menu bar at \(bar.frame.minY): \(p.contentViewController?.view.window?.frame ?? .zero)")
+                    exit(1)
+                }
+                if let image = capture(w) { write(NSBitmapImageRep(cgImage: image), "popover-\(scene)-\(step)") }
+            }
+            p.close()
+        }
     }
 
     private static func alerts(_ look: String) async {
